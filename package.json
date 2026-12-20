@@ -1,9 +1,16 @@
 {
   "name": "monk-cloud",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Key-hiding brain for the Monk Android agent",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "nodemailer": "^6.10.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
 }

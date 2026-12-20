@@ -19,6 +19,10 @@ const COINGECKO = process.env.COINGECKO_API_KEY || '';
 const PAYSTACK = process.env.PAYSTACK_SECRET_KEY || '';
 const RESEND = process.env.RESEND_API_KEY || '';
 const MAIL_FROM = process.env.MAIL_FROM || 'Monk <onboarding@resend.dev>';
+const MAIL_HOST = process.env.MAIL_HOST || 'smtp.resend.com';
+const MAIL_PORT = Number(process.env.MAIL_PORT || 465);
+const MAIL_USER = process.env.MAIL_USER || 'resend';
+const MAIL_PASS = process.env.MAIL_PASS || RESEND;
 const STRIPE = process.env.STRIPE_SECRET_KEY || '';
 
 // Fastest-first model order. gpt-oss-20b is the speed king on Groq.
@@ -75,4 +79,4 @@ function makeCode(seed) {
   return 'MONK-' + a + '-' + b;
 }
 
-module.exports = { http, crypto, PORT, GROQ, MISTRAL, ELEVEN, SERPER, EXA, MEM0, COINGECKO, PAYSTACK, STRIPE, RESEND, MAIL_FROM, FAST_MODELS, SMART_MODELS, started, json, readBody, post, makeCode };
+module.exports = { http, crypto, PORT, GROQ, MISTRAL, ELEVEN, SERPER, EXA, MEM0, COINGECKO, PAYSTACK, STRIPE, RESEND, MAIL_FROM, MAIL_HOST, MAIL_PORT, MAIL_USER, MAIL_PASS, FAST_MODELS, SMART_MODELS, started, json, readBody, post, makeCode };

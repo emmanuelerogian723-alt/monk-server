@@ -1,4 +1,4 @@
-const { http, crypto, PORT, GROQ, MISTRAL, ELEVEN, SERPER, EXA, MEM0, COINGECKO, PAYSTACK, STRIPE, RESEND, MAIL_FROM, FAST_MODELS, SMART_MODELS, started, json, readBody, post, makeCode } = require('./core');
+const { http, crypto, PORT, GROQ, MISTRAL, ELEVEN, SERPER, EXA, MEM0, COINGECKO, PAYSTACK, STRIPE, RESEND, MAIL_FROM, MAIL_HOST, MAIL_PORT, MAIL_USER, MAIL_PASS, FAST_MODELS, SMART_MODELS, started, json, readBody, post, makeCode } = require('./core');
 
 /* ------------------------------------------------------------------ chat */
 
@@ -318,13 +318,27 @@ const server = http.createServer(async function (req, res) {
 
 /** Send an email through Resend. Returns {ok, id|error}. */
 async function sendMail(to, subject, html) {
-  if (!RESEND) return { ok: false, error: 'email not configured' };
-  const r = await post('https://api.resend.com/emails', { from: MAIL_FROM, to: [to], subject: subject, html: html },
-    { Authorization: 'Bearer ' + RESEND }, 25000);
-  if (!r.ok) return { ok: false, error: r.text.slice(0, 200) };
-  let id = '';
-  try { id = (JSON.parse(r.text) || {}).id || ''; } catch (e) {}
-  return { ok: true, id: id };
+  // Open-source path first: Nodemailer over plain SMTP. Any mail server works.
+  try {
+    const nodemailer = require('nodemailer');
+    const tx = nodemailer.createTransport({
+      host: MAIL_HOST,
+      port: MAIL_PORT,
+      secure: MAIL_PORT === 465,
+      auth: { user: MAIL_USER, pass: MAIL_PASS }
+    });
+    const info = await tx.sendMail({ from: MAIL_FROM, to: to, subject: subject, html: html });
+    return { ok: true, via: 'smtp', id: info.messageId };
+  } catch (e) {
+    // Fallback: the provider HTTP API, so mail still leaves if SMTP is blocked.
+    try {
+      const r = await post('https://api.resend.com/emails', {
+        from: MAIL_FROM, to: [to], subject: subject, html: html
+      }, { Authorization: 'Bearer ' + RESEND }, 20000);
+      if (r.ok && r.json && r.json.id) return { ok: true, via: 'api', id: r.json.id };
+      return { ok: false, error: r.text.slice(0, 240) };
+    } catch (e2) { return { ok: false, error: String(e && e.message || e) }; }
+  }
 }
 
 function welcomeHtml(code, email) {
