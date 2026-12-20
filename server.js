@@ -1,4 +1,4 @@
-const { http, crypto, PORT, GROQ, MISTRAL, ELEVEN, SERPER, EXA, MEM0, COINGECKO, PAYSTACK, STRIPE, FAST_MODELS, SMART_MODELS, started, json, readBody, post, makeCode } = require('./core');
+const { http, crypto, PORT, GROQ, MISTRAL, ELEVEN, SERPER, EXA, MEM0, COINGECKO, PAYSTACK, STRIPE, RESEND, MAIL_FROM, FAST_MODELS, SMART_MODELS, started, json, readBody, post, makeCode } = require('./core');
 
 /* ------------------------------------------------------------------ chat */
 
@@ -178,7 +178,7 @@ const server = http.createServer(async function (req, res) {
         keys: {
           groq: !!GROQ, mistral: !!MISTRAL, eleven: !!ELEVEN, serper: !!SERPER,
           exa: !!EXA, mem0: !!MEM0, coingecko: !!COINGECKO,
-          paystack: !!PAYSTACK, stripe: !!STRIPE
+          paystack: !!PAYSTACK, resend: !!RESEND, stripe: !!STRIPE
         }
       });
     }
@@ -266,7 +266,12 @@ const server = http.createServer(async function (req, res) {
       const b = await readBody(req);
       const seed = b.email || b.device || crypto.randomUUID();
       const code = makeCode(seed);
-      return json(res, 200, { ok: true, code: code, userId: code.replace(/-/g, '').toLowerCase() });
+      const userId = code.replace(/-/g, '').toLowerCase();
+      let mailed = { ok: false, error: 'no email given' };
+      if (b.email && String(b.email).includes('@')) {
+        mailed = await sendMail(String(b.email), 'Your Monk code is ' + code, welcomeHtml(code, b.email));
+      }
+      return json(res, 200, { ok: true, code: code, userId: userId, emailed: mailed.ok, mailError: mailed.ok ? '' : mailed.error });
     }
 
     if (p === '/v1/prices' && req.method === 'GET') {
@@ -287,11 +292,55 @@ const server = http.createServer(async function (req, res) {
       return json(res, 200, { ok: true, url: r.json.data.authorization_url, ref: r.json.data.reference });
     }
 
+    if (p === '/v1/welcome' && req.method === 'POST') {
+      const b = await readBody(req);
+      if (!b.email || !b.code) return json(res, 400, { ok: false, error: 'email and code required' });
+      const out = await sendMail(String(b.email), 'Your Monk code is ' + b.code, welcomeHtml(b.code, b.email));
+      return json(res, out.ok ? 200 : 502, out);
+    }
+
+    if (p === '/v1/billing/verify' && req.method === 'POST') {
+      const b = await readBody(req);
+      if (!PAYSTACK) return json(res, 503, { ok: false, error: 'payments not configured' });
+      const r = await post('https://api.paystack.co/transaction/verify/' + encodeURIComponent(b.reference || ''), null,
+        { Authorization: 'Bearer ' + PAYSTACK }, 25000);
+      if (!r.ok || !r.json || !r.json.status) return json(res, 502, { ok: false, error: 'paystack: ' + r.text.slice(0, 160) });
+      const d = r.json.data || {};
+      return json(res, 200, { ok: d.status === 'success', status: d.status, plan: (d.metadata || {}).plan || '', amount: d.amount });
+    }
+
     return json(res, 404, { ok: false, error: 'not found', path: p });
   } catch (e) {
     return json(res, 500, { ok: false, error: String(e && e.message ? e.message : e) });
   }
 });
+
+
+/** Send an email through Resend. Returns {ok, id|error}. */
+async function sendMail(to, subject, html) {
+  if (!RESEND) return { ok: false, error: 'email not configured' };
+  const r = await post('https://api.resend.com/emails', { from: MAIL_FROM, to: [to], subject: subject, html: html },
+    { Authorization: 'Bearer ' + RESEND }, 25000);
+  if (!r.ok) return { ok: false, error: r.text.slice(0, 200) };
+  let id = '';
+  try { id = (JSON.parse(r.text) || {}).id || ''; } catch (e) {}
+  return { ok: true, id: id };
+}
+
+function welcomeHtml(code, email) {
+  return '<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0B0F14;padding:32px">'
+    + '<div style="max-width:520px;margin:0 auto;background:linear-gradient(160deg,#121A22,#0B0F14);border:1px solid #24303C;border-radius:22px;padding:28px">'
+    + '<div style="font-size:26px;font-weight:800;color:#B6FF2E;letter-spacing:-.5px">Monk</div>'
+    + '<p style="color:#93A1B1;font-size:15px;line-height:1.6;margin:14px 0 0">Welcome. Monk is your AI agent for Android: it talks, sees your screen and does the work.</p>'
+    + '<p style="color:#93A1B1;font-size:14px;margin:22px 0 8px">Your personal code</p>'
+    + '<div style="background:#05070A;border:1px solid #B6FF2E33;border-radius:14px;padding:16px;text-align:center">'
+    + '<span style="font-family:ui-monospace,Menlo,monospace;font-size:22px;letter-spacing:2px;color:#F2F6FA">' + code + '</span></div>'
+    + '<p style="color:#93A1B1;font-size:13px;line-height:1.6;margin:18px 0 0">Open Monk, go to Manager, tap "Your Monk code" and paste it. Your memory, voice and preferences stay yours.</p>'
+    + '<p style="margin:22px 0 0"><a href="https://github.com/emmanuelerogian723-alt/monk-releases/releases/latest/download/monk-v5.9.apk" '
+    + 'style="background:#B6FF2E;color:#05070A;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:12px;display:inline-block">Download Monk</a></p>'
+    + '<p style="color:#5C6B7A;font-size:11px;margin:24px 0 0">Sent to ' + email + '</p>'
+    + '</div></div>';
+}
 
 const PLANS = {
   free: { amount: 0, tasks: 60, label: 'Free' },
