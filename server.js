@@ -269,7 +269,9 @@ const server = http.createServer(async function (req, res) {
       const userId = code.replace(/-/g, '').toLowerCase();
       let mailed = { ok: false, error: 'no email given' };
       if (b.email && String(b.email).includes('@')) {
-        mailed = await sendMail(String(b.email), 'Your Monk code is ' + code, welcomeHtml(code, b.email));
+        // Never make the owner wait on mail. Answer now, deliver in the background.
+      sendMail(String(b.email), 'Your Monk code is ' + code, welcomeHtml(code, b.email))
+        .catch(function () { return { ok: false }; });
       }
       return json(res, 200, { ok: true, code: code, userId: userId, emailed: mailed.ok, mailError: mailed.ok ? '' : mailed.error });
     }
@@ -325,7 +327,10 @@ async function sendMail(to, subject, html) {
       host: MAIL_HOST,
       port: MAIL_PORT,
       secure: MAIL_PORT === 465,
-      auth: { user: MAIL_USER, pass: MAIL_PASS }
+      auth: { user: MAIL_USER, pass: MAIL_PASS },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000
     });
     const info = await tx.sendMail({ from: MAIL_FROM, to: to, subject: subject, html: html });
     return { ok: true, via: 'smtp', id: info.messageId };
