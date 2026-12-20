@@ -189,6 +189,40 @@ const server = http.createServer(async function (req, res) {
       return json(res, 200, { ok: true, provider: out.provider, model: out.model, data: out.json });
     }
 
+    // ---- Speech to text: the ears. Raw PCM/WAV in, text out. Used by duplex voice.
+    if (p === '/v1/stt' && req.method === 'POST') {
+      const chunks = [];
+      let size = 0;
+      await new Promise(function (ok) {
+        req.on('data', function (c) { size += c.length; if (size < 25e6) chunks.push(c); });
+        req.on('end', ok);
+      });
+      const audio = Buffer.concat(chunks);
+      if (!audio.length) return json(res, 400, { ok: false, error: 'audio required' });
+      if (!GROQ) return json(res, 503, { ok: false, error: 'stt not configured' });
+      try {
+        const fd = new FormData();
+        const type = req.headers['content-type'] || 'audio/wav';
+        const ext = type.indexOf('webm') >= 0 ? 'webm' : (type.indexOf('mp4') >= 0 ? 'm4a' : 'wav');
+        fd.append('file', new Blob([audio], { type: type }), 'speech.' + ext);
+        fd.append('model', 'whisper-large-v3-turbo');
+        fd.append('response_format', 'json');
+        fd.append('language', 'en');
+        fd.append('temperature', '0');
+        const r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + GROQ },
+          body: fd,
+          signal: AbortSignal.timeout(20000)
+        });
+        const j = await r.json();
+        if (!r.ok) return json(res, 502, { ok: false, error: 'stt failed', detail: (j.error && j.error.message) || 'unknown' });
+        return json(res, 200, { ok: true, text: String(j.text || '').trim() });
+      } catch (e) {
+        return json(res, 502, { ok: false, error: String(e.message || e) });
+      }
+    }
+
     if (p === '/v1/tts' && req.method === 'POST') {
       const b = await readBody(req);
       const text = String(b.text || '').slice(0, 3000);
