@@ -26,8 +26,8 @@ const MAIL_PASS = process.env.MAIL_PASS || RESEND;
 const STRIPE = process.env.STRIPE_SECRET_KEY || '';
 
 // Fastest-first model order. gpt-oss-20b is the speed king on Groq.
-const FAST_MODELS = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile'];
-const SMART_MODELS = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b'];
+const FAST_MODELS = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
+const SMART_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 
 const started = Date.now();
 

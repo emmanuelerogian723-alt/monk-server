@@ -68,30 +68,33 @@ async function tts(text, voiceId, speed) {
 
 async function vision(imageBase64, question) {
   const dataUrl = imageBase64.startsWith('data:') ? imageBase64 : 'data:image/jpeg;base64,' + imageBase64;
-  const body = {
-    model: 'meta-llama/llama-4-scout-17b-16e-instruct',
-    messages: [{
-      role: 'user',
-      content: [
-        { type: 'text', text: question || 'Describe this screen precisely, listing the tappable controls you see.' },
+  const q = question || 'Describe this screen precisely, listing the tappable controls you see.';
+  // Groq's qwen3.8-27b is natively multimodal and is the one live vision model on this key.
+  // Mistral is only a last resort because its key currently has no billing budget.
+  const attempts = [
+    { url: 'https://api.groq.com/openai/v1/chat/completions', key: GROQ, model: 'qwen/qwen3.8-27b' },
+    { url: 'https://api.mistral.ai/v1/chat/completions', key: MISTRAL, model: 'ministral-8b-latest' }
+  ];
+  let lastErr = 'no vision provider';
+  for (const a of attempts) {
+    if (!a.key) continue;
+    const r = await post(a.url, {
+      model: a.model,
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: q },
         { type: 'image_url', image_url: { url: dataUrl } }
-      ]
-    }],
-    temperature: 0.1,
-    max_tokens: 600
-  };
-  const r = await post('https://api.groq.com/openai/v1/chat/completions', body, { Authorization: 'Bearer ' + GROQ }, 45000);
-  if (r.ok && r.json) return r.json.choices[0].message.content;
-  const r2 = await post('https://api.mistral.ai/v1/chat/completions', {
-    model: 'mistral-small-latest',
-    messages: [{ role: 'user', content: [
-      { type: 'text', text: question || 'Describe this screen.' },
-      { type: 'image_url', image_url: dataUrl }
-    ] }],
-    max_tokens: 600
-  }, { Authorization: 'Bearer ' + MISTRAL }, 45000);
-  if (r2.ok && r2.json) return r2.json.choices[0].message.content;
-  throw new Error('vision failed: ' + r.status + ' ' + r.text.slice(0, 140));
+      ] }],
+      temperature: 0.1,
+      max_tokens: 500
+    }, { Authorization: 'Bearer ' + a.key }, 40000);
+    if (r.ok && r.json && r.json.choices && r.json.choices[0]) {
+      const c = r.json.choices[0].message.content;
+      const text = Array.isArray(c) ? c.map(function (x) { return x.text || ''; }).join(' ') : String(c || '');
+      if (text.trim()) return text.trim();
+    }
+    lastErr = a.model + ' ' + r.status + ' ' + (r.text || '').slice(0, 140);
+  }
+  throw new Error('vision failed: ' + lastErr);
 }
 
 /* ---------------------------------------------------------------- search */
