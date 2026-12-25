@@ -2,6 +2,8 @@ const { http, crypto, PORT, GROQ, MISTRAL, ELEVEN, SERPER, EXA, MEM0, COINGECKO,
 
 /* ------------------------------------------------------------------ chat */
 
+const { readVideo } = require('./video');
+
 async function chat(body) {
   const messages = body.messages || [];
   const wantSmart = body.quality === 'smart' || body.tools;
@@ -245,6 +247,18 @@ const server = http.createServer(async function (req, res) {
       const b = await readBody(req);
       const text = await vision(String(b.image || ''), b.question);
       return json(res, 200, { ok: true, text: text });
+    }
+
+    if (p === '/v1/video' && req.method === 'POST') {
+      const b = await readBody(req);
+      try {
+        const doc = await readVideo(String(b.url || ''), {
+          frames: b.frames, vision: vision, groqKey: GROQ
+        });
+        return json(res, 200, { ok: true, doc: doc });
+      } catch (e) {
+        return json(res, 200, { ok: false, error: String(e && e.message ? e.message : e) });
+      }
     }
 
     if (p === '/v1/search' && req.method === 'POST') {
