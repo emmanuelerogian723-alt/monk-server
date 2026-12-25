@@ -165,6 +165,7 @@ async function readVideo(url, opts) {
   // 1. metadata + captions in one pass
   const meta = await sh(YTDLP, [
     '--dump-single-json', '--no-warnings', '--no-playlist',
+    '--extractor-args', 'youtube:player_client=tv,web_safari,mweb',
     '--write-auto-subs', '--write-subs', '--sub-langs', 'en.*,en,en-US,en-GB',
     '--sub-format', 'vtt', '--skip-download',
     '-o', base + '.%(ext)s', url,
@@ -223,6 +224,7 @@ async function readVideo(url, opts) {
     const audio = await sh(YTDLP, [
       '-f', 'bestaudio[ext=m4a]/bestaudio/best',
       '--no-warnings', '--no-playlist',
+      '--extractor-args', 'youtube:player_client=tv,web_safari,mweb',
       '-o', base + '.%(ext)s', url,
     ], 240000);
     if (audio.ok) {
@@ -264,6 +266,7 @@ async function readVideo(url, opts) {
     const video = await sh(YTDLP, [
       '-f', 'bv*[height<=480]/bv*/b',
       '--no-warnings', '--no-playlist',
+      '--extractor-args', 'youtube:player_client=tv,web_safari,mweb',
       '-o', base + '-v.%(ext)s', url,
     ], 240000);
     if (video.ok) {
